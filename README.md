@@ -1,16 +1,18 @@
 # Laiberchess
 
-Web đấu cờ với Bot Laiberchess ở mức tối đa, đáp trong 10 giây đổ lại, không nhường, không nhận hòa. Ván tự lưu trên thiết bị, chơi được trên điện thoại, máy tính bảng và máy tính.
+Web đấu cờ với Bot Laiberchess ở mức tối đa, không nhường, không nhận hòa, không đi lại — chơi tới cùng. Ván tự lưu trên thiết bị, chơi được trên điện thoại, máy tính bảng và máy tính.
+
+## Chế độ bot
+
+- **Nhanh**: bot nghĩ tối đa 3 giây mỗi nước.
+- **Mạnh**: bot nghĩ tối đa 8 giây mỗi nước.
+- **Max**: nghĩ sâu nhất, tối đa 30 giây ở thế cân bằng hoặc khó (mặc định). Nước rõ và khai cuộc quen vẫn đáp nhanh hơn.
 
 ## Deploy
 
-Nối repo này với Cloudflare Pages:
+Repo này nối với Vercel, project **laiberchess**: https://laiberchess.vercel.app
 
-1. Vào Cloudflare, mục **Workers & Pages**, chọn **Create**, chọn **Pages**, chọn **Connect to Git**.
-2. Chọn repo **Laiberchess**, nhánh chính `main`.
-3. Không cần lệnh build, thư mục xuất để trống (gốc repo). Bấm **Save and Deploy**.
-
-Mỗi lần cập nhật mã nguồn trên GitHub, Cloudflare Pages tự deploy lại bản mới.
+Mỗi lần cập nhật mã nguồn trên nhánh `main` của GitHub, Vercel tự deploy lại bản mới. Không cần lệnh build, thư mục gốc repo là thư mục xuất.
 
 ## Quản lí mã nguồn
 
