@@ -119,6 +119,11 @@
   .seg3{grid-template-columns:repeat(3,1fr)}
   .seg3 button span{display:block; font-size:12px; font-weight:600; opacity:.82; margin-top:1px}
   .modehint{color:var(--muted); font-size:13.5px; line-height:1.5; margin:0 2px 12px}
+  .lockbadge{background:var(--chip); color:var(--muted); font-weight:700; font-size:12px;
+    padding:2px 9px; border-radius:999px; white-space:nowrap; vertical-align:2px; margin-left:4px}
+  .lockbadge.locked{background:var(--accent); color:var(--accent-ink)}
+  .seg button:disabled[aria-pressed="true"]{opacity:1}
+  [hidden]{display:none !important}
   .seg button, .actions button{border:1px solid var(--line); background:var(--chip); color:var(--ink);
     border-radius:12px; padding:10px 8px; font-weight:700; font-size:15px}
   .seg button[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
@@ -186,7 +191,7 @@
         <button id="pickWhite" aria-pressed="true">♔ Cầm Trắng</button>
         <button id="pickBlack" aria-pressed="false">♚ Cầm Đen</button>
       </div>
-      <h2>Chế độ bot</h2>
+      <h2>Chế độ bot <span class="lockbadge" id="modeLock">Chọn trước ván</span></h2>
       <div class="seg seg3" role="group" aria-label="Chọn chế độ bot">
         <button id="modeFast" aria-pressed="false">Nhanh<span>tối đa 3s</span></button>
         <button id="modeStrong" aria-pressed="false">Mạnh<span>tối đa 8s</span></button>
@@ -194,6 +199,7 @@
       </div>
       <p class="modehint" id="modeHint"></p>
       <div class="actions">
+        <button id="startGame" class="primary wide" hidden>Bắt đầu ván</button>
         <button id="newGame" class="primary">Ván mới</button>
         <button id="resign" class="danger">Đầu hàng</button>
         <button id="offerDraw" class="wide">Xin hòa</button>
@@ -239,6 +245,11 @@
              hint: "Max: nghĩ sâu nhất, tối đa 30 giây ở thế cân bằng hoặc khó. Nước rõ và khai cuộc quen vẫn đáp nhanh hơn."}
   };
   var botMode = "max";
+  // Mode is chosen before the game starts, then locked for the whole
+  // game: the first move (or pressing Bắt đầu ván as Black, where the
+  // bot moves first) locks it. Only Ván mới unlocks it again.
+  var modeLocked = false;
+  var awaitingStart = false; // Black picked, game not started yet
   function thinkMs(){ return MODES[botMode].ms; }
   function thinkingText(){ return "Bot Laiberchess đang nghĩ… (" + MODES[botMode].label + ")"; }
 
@@ -257,7 +268,6 @@
   var wasmBytes = null;
   var forcedStage = parseInt((location.search.match(/lbtest=([1-4])/) || [])[1] || "0", 10);
   var searching = false, stopSent = false, searchId = 0, ignoreBestmoves = 0;
-  var pendingRestart = false;    // mode changed mid-search: rethink at new pace
   var thinkStart = 0, thinkTimer = null, stopTimer = null;
   var lastPvMove = null, stableFromDepth = 0, lastDepth = 0;
   var pendingBotStart = false;     // bot to move once botWorker ready
@@ -373,7 +383,9 @@
     }).join("");
     return '<div class="avatar">' + (isBot ? "♞" : "♟") + "</div>" +
       '<div><div class="name">' + (isBot ? "Bot Laiberchess" : "Bạn") + " • " + (color === "w" ? "Trắng" : "Đen") + "</div>" +
-      '<div class="note">' + (isBot ? "" : "Chạm quân rồi chạm ô đích") + "</div></div>" +
+      '<div class="note">' + (isBot
+        ? "Chế độ " + MODES[botMode].label + (modeLocked ? " · đã khóa suốt ván" : " · chọn trước ván")
+        : "Chạm quân rồi chạm ô đích") + "</div></div>" +
       '<div class="captured">' + capGlyphs +
       (diff > 0 ? '<span class="diff">+' + diff + "</span>" : "") + "</div>";
   }
@@ -402,11 +414,20 @@
     document.getElementById("pickWhite").setAttribute("aria-pressed", playerColor === "w" ? "true" : "false");
     document.getElementById("pickBlack").setAttribute("aria-pressed", playerColor === "b" ? "true" : "false");
     document.getElementById("resign").disabled = gameOver || game.history().length === 0;
-    document.getElementById("offerDraw").disabled = gameOver;
+    document.getElementById("offerDraw").disabled = gameOver || awaitingStart;
+    document.getElementById("startGame").hidden = !awaitingStart;
+    ["modeFast", "modeStrong", "modeMax"].forEach(function(id){
+      document.getElementById(id).disabled = modeLocked;
+    });
     document.getElementById("modeFast").setAttribute("aria-pressed", botMode === "fast" ? "true" : "false");
     document.getElementById("modeStrong").setAttribute("aria-pressed", botMode === "strong" ? "true" : "false");
     document.getElementById("modeMax").setAttribute("aria-pressed", botMode === "max" ? "true" : "false");
-    document.getElementById("modeHint").textContent = MODES[botMode].hint;
+    var lockBadge = document.getElementById("modeLock");
+    lockBadge.textContent = modeLocked ? "Đã khóa · " + MODES[botMode].label : "Chọn trước ván";
+    lockBadge.className = "lockbadge" + (modeLocked ? " locked" : "");
+    document.getElementById("modeHint").textContent = MODES[botMode].hint + (modeLocked
+      ? " Đã khóa suốt ván này — bấm Ván mới để chọn lại."
+      : " Chọn trước khi bắt đầu; bắt đầu ván là khóa suốt ván.");
   }
 
   /* ---------- saved game: kept in this browser, restored on reopen ---------- */
@@ -417,6 +438,8 @@
         moves: game.history(),
         playerColor: playerColor,
         mode: botMode,
+        modeLocked: modeLocked,
+        awaitingStart: awaitingStart,
         resigned: resigned,
         fen: game.fen()
       }));
@@ -437,6 +460,17 @@
     game = g;
     playerColor = data.playerColor === "b" ? "b" : "w";
     if(MODES[data.mode]) botMode = data.mode;
+    if(data.moves.length > 0){
+      modeLocked = true; awaitingStart = false;
+    }else if(typeof data.modeLocked === "boolean"){
+      modeLocked = data.modeLocked;
+      awaitingStart = !!data.awaitingStart && !modeLocked;
+    }else{
+      // Save from before mode locking: as Black the bot had already
+      // been set moving, so that game counts as started and locked.
+      modeLocked = playerColor === "b";
+      awaitingStart = false;
+    }
     orientation = playerColor;
     resigned = !!data.resigned;
     var hist = game.history({verbose:true});
@@ -476,6 +510,7 @@
   function hideResult(){ document.getElementById("result").className = "result"; }
 
   function afterMove(move){
+    modeLocked = true; // first move starts the game and locks the mode
     lastMove = {from: move.from, to: move.to};
     selected = null; legalFromSel = [];
     tick(!!move.captured);
@@ -490,7 +525,7 @@
   }
 
   function onSquare(sq){
-    if(gameOver || searching || !isPlayerTurn()) return;
+    if(gameOver || awaitingStart || searching || !isPlayerTurn()) return;
     // Bot may still be loading: let the player move anyway, the bot
     // replies as soon as it is ready (pendingBotStart).
     if(selected){
@@ -571,7 +606,7 @@
     loadStart = Date.now(); loadPct = -1;
     clearInterval(loadTick);
     loadTick = setInterval(function(){
-      if(botLoading && !searching && !gameOver) setStatus(loadText(), "", "thinking");
+      if(botLoading && !searching && !gameOver && !awaitingStart) setStatus(loadText(), "", "thinking");
     }, 250);
     runStage(forcedStage || 1);
   }
@@ -656,12 +691,30 @@
   // fetch() hands over decompressed bytes, so the count matches
   // BOT_DATA_BYTES even when the server compresses the transfer.
   function fetchWasmBlob(done){
+    if(!window.fetch){ done(null); return; }
     loadPct = 0;
-    loadWasmBytes(function(bytes){
-      if(!bytes){ loadPct = -1; done(null); return; }
+    fetch(absUrl(BOT_DATA)).then(function(res){
+      if(!res.ok) throw new Error("bad response");
+      if(res.body && res.body.getReader){
+        var reader = res.body.getReader(), chunks = [], received = 0;
+        var pump = function(){
+          return reader.read().then(function(r){
+            if(r.done) return new Blob(chunks, {type: "application/wasm"});
+            chunks.push(r.value);
+            received += r.value.length;
+            loadPct = Math.min(99, Math.floor(received / BOT_DATA_BYTES * 100));
+            return pump();
+          });
+        };
+        return pump();
+      }
+      return res.arrayBuffer().then(function(buf){
+        return new Blob([buf], {type: "application/wasm"});
+      });
+    }).then(function(blob){
       loadPct = 100;
-      done(URL.createObjectURL(new Blob([bytes], {type: "application/wasm"})));
-    });
+      done(URL.createObjectURL(blob));
+    }, function(){ loadPct = -1; done(null); });
   }
 
   // The embedded copy loads through a plain script tag, which keeps
@@ -737,7 +790,9 @@
       clearInterval(loadTick);
       if(!botReady){
         botReady = true; botLoading = false;
-        if(!gameOver && game.turn() === botColor()){
+        if(!gameOver && awaitingStart){
+          setStatus("Chọn chế độ, rồi bấm Bắt đầu ván.", "", "");
+        }else if(!gameOver && game.turn() === botColor()){
           pendingBotStart = false;
           startBotSearch();
         }else if(gameOver){
@@ -746,7 +801,7 @@
         }else if(!searching){
           setStatus(game.history().length
               ? (game.in_check() ? "Chiếu! Đến lượt bạn." : "Đến lượt bạn.")
-              : (playerColor === "w" ? "Sẵn sàng — bạn đi trước." : "Sẵn sàng."), "", "");
+              : (playerColor === "w" ? "Sẵn sàng — chọn chế độ rồi đi trước." : "Sẵn sàng."), "", "");
         }
       }
     }else if(line.indexOf("info ") === 0 && searching){
@@ -754,12 +809,6 @@
     }else if(line.indexOf("bestmove") === 0){
       if(ignoreBestmoves > 0){
         ignoreBestmoves--;
-        if(pendingRestart){
-          pendingRestart = false;
-          searching = false;
-          clearInterval(thinkTimer); clearTimeout(stopTimer);
-          if(!gameOver && game.turn() === botColor()) startBotSearch();
-        }
       }
       else if(searching){ onBestMove(line); }
     }
@@ -774,7 +823,7 @@
   }
 
   function startBotSearch(){
-    if(gameOver) return;
+    if(gameOver || awaitingStart) return;
     if(!botReady){
       pendingBotStart = true;
       if(botFailed) initBot(1);
@@ -864,25 +913,18 @@
 
   /* ---------- controls ---------- */
   function setMode(mode){
-    if(!MODES[mode]) return;
-    var changed = mode !== botMode;
+    if(!MODES[mode] || modeLocked) return; // locked once the game starts
     botMode = mode;
     updateButtons();
+    renderPlayers();
     saveGame();
-    if(changed && searching && !pendingRestart && (botWorker || botModule)){
-      // Rethink the current move at the new pace right away.
-      pendingRestart = true;
-      ignoreBestmoves++;
-      stopSent = true;
-      send("stop");
-      setStatus(thinkingText(), "", "thinking");
-    }
   }
 
   function newGame(color){
     if(color) playerColor = color;
     orientation = playerColor;
-    pendingRestart = false;
+    modeLocked = false; // a new game may pick its mode again
+    awaitingStart = playerColor === "b"; // bot moves first: start explicitly
     searchId++;
     if(searching && (botWorker || botModule)){ ignoreBestmoves++; send("stop"); }
     searching = false; clearInterval(thinkTimer); clearTimeout(stopTimer);
@@ -894,17 +936,23 @@
     if(botFailed || (!botWorker && !botModule)) initBot();
     if(botReady) send("ucinewgame");
     render();
-    if(playerColor === "b"){
-      pendingBotStart = true;
-      if(botReady){ pendingBotStart = false; startBotSearch(); }
-      else setStatus("Đang tải Bot Laiberchess…", "", "thinking");
+    pendingBotStart = false;
+    if(awaitingStart){
+      setStatus("Chọn chế độ, rồi bấm Bắt đầu ván.", "", "");
     }else{
-      pendingBotStart = false;
-      setStatus(botReady ? "Ván mới — bạn đi trước." : "Đang tải Bot Laiberchess…", "",
+      setStatus(botReady ? "Ván mới — chọn chế độ rồi đi trước." : "Đang tải Bot Laiberchess…", "",
                 botReady ? "" : "thinking");
     }
   }
 
+  document.getElementById("startGame").addEventListener("click", function(){
+    if(!awaitingStart || gameOver) return;
+    awaitingStart = false;
+    modeLocked = true; // starting as Black locks the chosen mode
+    saveGame();
+    render();
+    startBotSearch();
+  });
   document.getElementById("newGame").addEventListener("click", function(){ newGame(); });
   document.getElementById("retryBot").addEventListener("click", function(){
     if(botReady || botLoading) return;
@@ -920,7 +968,7 @@
   document.getElementById("modeMax").addEventListener("click", function(){ setMode("max"); });
   document.getElementById("resign").addEventListener("click", function(){
     if(gameOver) return;
-    gameOver = true; resigned = true; pendingRestart = false;
+    gameOver = true; resigned = true;
     if(searching && (botWorker || botModule)){ ignoreBestmoves++; send("stop"); }
     searching = false; clearInterval(thinkTimer); clearTimeout(stopTimer);
     showResult("Bạn đầu hàng — Bot Laiberchess thắng", "Bấm Ván mới để đấu lại.");
@@ -947,6 +995,8 @@
     render();
   }else if(restored && checkGameEnd()){
     render();
+  }else if(restored && awaitingStart){
+    setStatus("Chọn chế độ, rồi bấm Bắt đầu ván.", "", "");
   }else if(restored && game.turn() === botColor()){
     pendingBotStart = true;
   }else if(restored && game.history().length){
