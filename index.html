@@ -121,6 +121,7 @@
   .seg button[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
   .actions{display:grid; grid-template-columns:1fr 1fr; gap:8px}
   .actions button.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+  .actions button.wide{grid-column:1/-1}
   .actions button.danger{color:var(--danger)}
   .actions button:disabled, .seg button:disabled{opacity:.45; cursor:default}
   .hint{color:var(--muted); font-size:13.5px; line-height:1.5; margin:12px 2px 0}
@@ -185,10 +186,9 @@
       <div class="actions">
         <button id="newGame" class="primary">Ván mới</button>
         <button id="resign" class="danger">Đầu hàng</button>
-        <button id="offerDraw">Xin hòa</button>
-        <button id="undo">Đi lại</button>
+        <button id="offerDraw" class="wide">Xin hòa</button>
       </div>
-      <p class="hint">Chạm vào quân của bạn, rồi chạm ô đích.</p>
+      <p class="hint">Chạm vào quân của bạn, rồi chạm ô đích. Không đi lại — chơi tới cùng.</p>
 
       <div class="moves">
         <h2>Danh sách nước</h2>
@@ -380,7 +380,6 @@
     document.getElementById("pickBlack").setAttribute("aria-pressed", playerColor === "b" ? "true" : "false");
     document.getElementById("resign").disabled = gameOver || game.history().length === 0;
     document.getElementById("offerDraw").disabled = gameOver;
-    document.getElementById("undo").disabled = gameOver || searching || game.history().length === 0;
   }
 
   /* ---------- saved game: kept in this browser, restored on reopen ---------- */
@@ -881,18 +880,6 @@
       if(!gameOver && !searching) setStatus(isPlayerTurn() ? "Đến lượt bạn." : prev, prevMeta, "");
       else if(searching) setStatus("Bot Laiberchess đang nghĩ…", prevMeta, "thinking");
     }, 1800);
-  });
-  document.getElementById("undo").addEventListener("click", function(){
-    if(gameOver || searching || !game.history().length) return;
-    game.undo();
-    if(game.history().length && game.turn() !== playerColor) game.undo();
-    var hist = game.history({verbose:true});
-    var last = hist[hist.length - 1];
-    lastMove = last ? {from: last.from, to: last.to} : null;
-    selected = null; legalFromSel = [];
-    setStatus("Đã đi lại. Đến lượt bạn.", "", "");
-    render();
-    saveGame();
   });
 
   var restored = restoreGame();
