@@ -1,6 +1,6 @@
 # Laiberchess
 
-Web đấu cờ với Bot Laiberchess ở mức tối đa, nghĩ 15 giây ở thế cân bằng, không nhường, không nhận hòa. Ván tự lưu trên thiết bị, chơi được trên điện thoại, máy tính bảng và máy tính.
+Web đấu cờ với Bot Laiberchess ở mức tối đa, đáp trong 10 giây đổ lại, không nhường, không nhận hòa. Ván tự lưu trên thiết bị, chơi được trên điện thoại, máy tính bảng và máy tính.
 
 ## Deploy
 
